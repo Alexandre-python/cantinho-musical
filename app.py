@@ -565,6 +565,14 @@ def mostrar_notificacoes_professora():
 
 
 
+
+def mostrar_imagem_aviso(aviso):
+    caminho = aviso.get("image_path")
+    if caminho:
+        url = link_arquivo(caminho)
+        if url:
+            st.image(url, use_container_width=True)
+
 def mostrar_mural_destaque():
     """Mural de avisos em destaque no Painel geral da família."""
     st.subheader("📌 Mural de avisos")
@@ -585,6 +593,7 @@ def mostrar_mural_destaque():
     for aviso in avisos:
         with st.container(border=True):
             st.markdown(f"**{aviso.get('title', 'Aviso')}**")
+            mostrar_imagem_aviso(aviso)
             st.write(aviso.get("body") or "")
             st.caption(formatar_data(aviso.get("created_at", "")))
 
@@ -604,6 +613,7 @@ def mostrar_notificacoes_familia(familia):
         )
         st.divider()
     for aviso in avisos[:10]:
+        mostrar_imagem_aviso(aviso)
         st.markdown(
             f"**Aviso: {aviso.get('title', '')}**  \n{aviso.get('body', '')}  \n"
             f"<span class='cm-muted'>{formatar_data(aviso.get('created_at', ''))}</span>",
@@ -1347,6 +1357,10 @@ def pagina_mural_professora():
     with st.form("form_aviso", clear_on_submit=True):
         titulo = st.text_input("Título do aviso")
         corpo = st.text_area("Mensagem")
+        imagem = st.file_uploader(
+            "Imagem do aviso (opcional)",
+            type=["png", "jpg", "jpeg", "webp"]
+        )
         destino = st.radio(
             "Quem deve receber?",
             ["Todas as famílias", "Uma família específica"],
@@ -1369,11 +1383,18 @@ def pagina_mural_professora():
             st.error("Selecione uma família.")
         else:
             try:
+                id_aviso = str(uuid4())
+                caminho_imagem = None
+                if imagem:
+                    caminho_imagem = "notices/" + id_aviso + "_" + nome_seguro(imagem.name)
+                    enviar_arquivo(imagem, caminho_imagem)
                 supabase.table("notices").insert({
+                    "id": id_aviso,
                     "title": titulo.strip(),
                     "body": corpo.strip(),
                     "audience": "all" if destino == "Todas as famílias" else "family",
-                    "family_id": familia_id
+                    "family_id": familia_id,
+                    "image_path": caminho_imagem
                 }).execute()
                 st.success("Aviso publicado.")
                 st.rerun()
@@ -1393,6 +1414,7 @@ def pagina_mural_professora():
             familia = familia_por_id.get(aviso.get("family_id"), {})
             destino_texto = familia.get("name", "Família específica")
         with st.expander(aviso["title"]):
+            mostrar_imagem_aviso(aviso)
             st.write(aviso["body"])
             st.caption(f"Destinatário: {destino_texto}")
 
@@ -1634,6 +1656,7 @@ def pagina_familia():
         marcar_avisos_lidos(avisos)
         for aviso in avisos:
             with st.expander(aviso["title"]):
+                mostrar_imagem_aviso(aviso)
                 st.write(aviso["body"])
                 st.caption(formatar_data(aviso.get("created_at", "")))
 
