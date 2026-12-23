@@ -229,7 +229,7 @@ def restaurar_sessao():
         })
     elif get_local_storage is not None:
         try:
-            dados_cookie = get_local_storage(CHAVE_COOKIE, key="ler_sessao_local")
+            dados_cookie = get_local_storage(CHAVE_COOKIE, component_key="ler_sessao_local")
         except Exception:
             dados_cookie = None
     else:
