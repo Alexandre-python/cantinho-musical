@@ -564,6 +564,30 @@ def mostrar_notificacoes_professora():
     st.caption("Abra a conversa em Mensagens para responder e marcar como lida.")
 
 
+
+def mostrar_mural_destaque():
+    """Mural de avisos em destaque no Painel geral da família."""
+    st.subheader("📌 Mural de avisos")
+    try:
+        avisos = (
+            supabase.table("notices")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(3)
+            .execute()
+            .data or []
+        )
+    except Exception:
+        avisos = []
+    if not avisos:
+        estado_vazio("Nenhum aviso no mural por enquanto.")
+        return
+    for aviso in avisos:
+        with st.container(border=True):
+            st.markdown(f"**{aviso.get('title', 'Aviso')}**")
+            st.write(aviso.get("body") or "")
+            st.caption(formatar_data(aviso.get("created_at", "")))
+
 def mostrar_notificacoes_familia(familia):
     nao_lidas = mensagens_nao_lidas(familia["id"])
     avisos = avisos_nao_lidos()
@@ -1523,6 +1547,7 @@ def pagina_familia():
         c1.metric("Músicas", total)
         c2.metric("Aprendidas", aprendidas)
         c3.metric("Atividades concluídas", concluidas)
+        mostrar_mural_destaque()
         mostrar_notificacoes_familia(familia)
         st.subheader("Sua trilha musical")
         barra_progresso(total, aprendidas)
