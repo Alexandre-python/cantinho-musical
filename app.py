@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 
 # Deve ser o primeiro comando Streamlit do aplicativo.
 st.set_page_config(
@@ -178,14 +179,20 @@ def salvar_sessao_persistente(sessao):
     st.session_state["access_token"] = dados["access_token"]
     st.session_state["refresh_token"] = dados["refresh_token"]
     # Guarda no navegador para o login sobreviver ao F5 / fechar a aba.
-    # Só grava quando o token muda: renderizar esse componente a cada
-    # execução roubava o clique/troca de aluno e a tela não atualizava.
-    if set_local_storage is not None and st.session_state.get("_sessao_salva_local") != dados["refresh_token"]:
-        try:
-            set_local_storage(CHAVE_COOKIE, json.dumps(dados), key="salvar_sessao_local")
-            st.session_state["_sessao_salva_local"] = dados["refresh_token"]
-        except Exception:
-            pass
+    # Grava com JS direto (sem retorno): o componente com retorno era
+    # descartado pelo rerun do login antes de gravar, e renderizado a
+    # cada execução roubava cliques/trocas de aluno.
+    try:
+        components.html(
+            "<script>localStorage.setItem("
+            + json.dumps(CHAVE_COOKIE)
+            + ", "
+            + json.dumps(json.dumps(dados))
+            + ");</script>",
+            height=0,
+        )
+    except Exception:
+        pass
 
 
 def consultar_tabela(tabela, ordem=None, descendente=False):
@@ -286,11 +293,13 @@ def encerrar_sessao():
 
     for chave in ["sessao_supabase", "perfil_supabase", "usuario_id", "email_usuario", "access_token", "refresh_token", "_sessao_salva_local"]:
         st.session_state.pop(chave, None)
-    if remove_local_storage is not None:
-        try:
-            remove_local_storage(CHAVE_COOKIE, key="remover_sessao_local")
-        except Exception:
-            pass
+    try:
+        components.html(
+            "<script>localStorage.removeItem(" + json.dumps(CHAVE_COOKIE) + ");</script>",
+            height=0,
+        )
+    except Exception:
+        pass
 
     st.rerun()
 
