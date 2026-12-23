@@ -178,9 +178,12 @@ def salvar_sessao_persistente(sessao):
     st.session_state["access_token"] = dados["access_token"]
     st.session_state["refresh_token"] = dados["refresh_token"]
     # Guarda no navegador para o login sobreviver ao F5 / fechar a aba.
-    if set_local_storage is not None:
+    # Só grava quando o token muda: renderizar esse componente a cada
+    # execução roubava o clique/troca de aluno e a tela não atualizava.
+    if set_local_storage is not None and st.session_state.get("_sessao_salva_local") != dados["refresh_token"]:
         try:
             set_local_storage(CHAVE_COOKIE, json.dumps(dados), key="salvar_sessao_local")
+            st.session_state["_sessao_salva_local"] = dados["refresh_token"]
         except Exception:
             pass
 
@@ -281,7 +284,7 @@ def encerrar_sessao():
     except Exception:
         pass
 
-    for chave in ["sessao_supabase", "perfil_supabase", "usuario_id", "email_usuario", "access_token", "refresh_token"]:
+    for chave in ["sessao_supabase", "perfil_supabase", "usuario_id", "email_usuario", "access_token", "refresh_token", "_sessao_salva_local"]:
         st.session_state.pop(chave, None)
     if remove_local_storage is not None:
         try:
