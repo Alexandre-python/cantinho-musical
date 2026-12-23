@@ -1474,11 +1474,33 @@ def pagina_familia():
 
 st.title("Cantinho Musical")
 
+# O link padrão do Supabase volta com os tokens no fragmento (#...) da URL,
+# que o Streamlit não lê no servidor. Este script move o fragmento para
+# parâmetros de consulta (?...) uma única vez.
+import streamlit.components.v1 as components
+components.html(
+    """
+    <script>
+    (function() {
+      try {
+        var loc = window.parent.location;
+        if (loc.hash && loc.hash.indexOf("type=recovery") !== -1 && loc.search.indexOf("access_token") === -1) {
+          loc.replace(loc.pathname + "?" + loc.hash.substring(1));
+        }
+      } catch (e) {}
+    })();
+    </script>
+    """,
+    height=0,
+)
+
 # Link de definição/recuperação de senha enviado por e-mail pelo Supabase.
 # O template de e-mail aponta para o app com ?token_hash=...&type=recovery
 token_hash = st.query_params.get("token_hash")
+access_token = st.query_params.get("access_token")
+refresh_token = st.query_params.get("refresh_token")
 tipo_link = st.query_params.get("type")
-if token_hash and tipo_link in ("recovery", "invite", "signup", "magiclink"):
+if (token_hash or access_token) and tipo_link in ("recovery", "invite", "signup", "magiclink"):
     st.subheader("Definir senha")
     st.caption("Escolha a senha que você vai usar para entrar no Cantinho Musical.")
     with st.form("form_definir_senha"):
@@ -1492,10 +1514,13 @@ if token_hash and tipo_link in ("recovery", "invite", "signup", "magiclink"):
             st.error("As senhas não conferem.")
         else:
             try:
-                resposta = supabase.auth.verify_otp({
-                    "token_hash": token_hash,
-                    "type": tipo_link
-                })
+                if token_hash:
+                    resposta = supabase.auth.verify_otp({
+                        "token_hash": token_hash,
+                        "type": tipo_link
+                    })
+                else:
+                    resposta = supabase.auth.set_session(access_token, refresh_token)
                 if resposta.session is None or resposta.user is None:
                     raise ValueError("Link inválido ou expirado. Peça um novo e-mail.")
                 supabase.auth.update_user({"password": nova_senha})
