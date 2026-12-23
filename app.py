@@ -1575,6 +1575,61 @@ if not autenticado:
             except Exception as erro:
                 st.error("Não foi possível entrar. Confira e-mail, senha e perfil.")
                 st.caption(str(erro))
+
+    st.divider()
+    with st.expander("Primeiro acesso ou esqueci minha senha"):
+        st.caption(
+            "Informe seu e-mail para receber um código de 6 dígitos. "
+            "Depois digite o código e escolha sua senha."
+        )
+        email_codigo = st.text_input("E-mail para receber o código", key="email_codigo")
+        if st.button("Enviar código para meu e-mail", use_container_width=True):
+            if not email_codigo.strip():
+                st.error("Informe seu e-mail.")
+            else:
+                try:
+                    supabase.auth.sign_in_with_otp({
+                        "email": email_codigo.strip(),
+                        "options": {"should_create_user": False}
+                    })
+                    st.success("Código enviado! Confira sua caixa de entrada e o spam.")
+                except Exception as erro:
+                    st.error("Não foi possível enviar o código. Confira o e-mail.")
+                    st.caption(str(erro))
+        with st.form("form_codigo_senha"):
+            codigo = st.text_input("Código de 6 dígitos recebido por e-mail")
+            nova_senha_codigo = st.text_input("Nova senha", type="password", key="nova_senha_codigo")
+            confirmar_codigo = st.text_input("Confirmar nova senha", type="password", key="confirmar_codigo")
+            definir_codigo = st.form_submit_button("Definir senha e entrar", use_container_width=True)
+        if definir_codigo:
+            if not email_codigo.strip() or not codigo.strip():
+                st.error("Informe o e-mail e o código recebido.")
+            elif len(nova_senha_codigo) < 8:
+                st.error("A senha precisa ter pelo menos 8 caracteres.")
+            elif nova_senha_codigo != confirmar_codigo:
+                st.error("As senhas não conferem.")
+            else:
+                try:
+                    resposta = supabase.auth.verify_otp({
+                        "email": email_codigo.strip(),
+                        "token": codigo.strip(),
+                        "type": "email"
+                    })
+                    if resposta.session is None or resposta.user is None:
+                        raise ValueError("Código inválido ou expirado. Peça um novo código.")
+                    supabase.auth.update_user({"password": nova_senha_codigo})
+                    perfil = carregar_perfil(resposta.user.id)
+                    if not perfil or perfil.get("role") not in ["teacher", "family"]:
+                        raise ValueError("Este usuário não possui um perfil autorizado.")
+                    salvar_sessao_persistente(resposta.session)
+                    st.session_state["usuario_id"] = resposta.user.id
+                    st.session_state["email_usuario"] = resposta.user.email
+                    st.session_state["perfil_supabase"] = perfil
+                    st.success("Senha definida! Entrando...")
+                    st.rerun()
+                except Exception as erro:
+                    st.error("Não foi possível definir a senha. Confira o código.")
+                    st.caption(str(erro))
     st.stop()
 
 
