@@ -1463,10 +1463,13 @@ def pagina_familia():
         st.stop()
 
     alunos_por_id = {a["id"]: a for a in alunos}
-    aluno_id_escolhido = st.selectbox(
+    # Botões de escolha (radio) em vez de selectbox: a troca de aluno
+    # atualiza a tela na hora, sem ficar preso no aluno anterior.
+    aluno_id_escolhido = st.radio(
         "Quem vai estudar hoje?",
         list(alunos_por_id.keys()),
         format_func=lambda aluno_id: alunos_por_id[aluno_id]["name"],
+        horizontal=True,
         key="aluno_selecionado_id"
     )
     aluno = alunos_por_id[aluno_id_escolhido]
