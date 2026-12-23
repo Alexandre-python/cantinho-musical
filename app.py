@@ -1482,7 +1482,6 @@ def pagina_familia():
 # LOGIN E CONTROLE DE ACESSO
 # ============================================================
 
-mostrar_logo(260)
 st.title("Cantinho Musical")
 
 # O link padrão do Supabase volta com os tokens no fragmento (#...) da URL,
@@ -1654,7 +1653,6 @@ if not perfil or perfil.get("role") not in ["teacher", "family"]:
     st.stop()
 
 with st.sidebar:
-    mostrar_logo(160)
     st.markdown("## Cantinho Musical")
     if perfil.get("role") == "teacher":
         st.caption("ÁREA DA PROFESSORA")
