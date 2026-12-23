@@ -277,7 +277,7 @@ def restaurar_sessao():
 
         perfil = carregar_perfil(usuario.id)
 
-        if not perfil or perfil.get("role") not in ["teacher", "family"]:
+        if not perfil or perfil.get("role") not in ["teacher", "family", "admin"]:
             raise ValueError("O usuário não possui um perfil autorizado.")
 
         if sessao_atualizada is not None:
@@ -1465,6 +1465,66 @@ def pagina_calendario_professora():
 # PAINEL COMPLETO DA PROFESSORA
 # ============================================================
 
+
+def painel_admin():
+    cabecalho(
+        "Painel do administrador",
+        "Visão geral do Cantinho Musical: famílias, alunos e logins."
+    )
+    familias = obter_familias()
+    alunos = obter_alunos()
+    vinculadas = [f for f in familias if f.get("account_user_id")]
+    sem_login = [f for f in familias if not f.get("account_user_id")]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Famílias", len(familias))
+    c2.metric("Alunos", len(alunos))
+    c3.metric("Famílias com login", len(vinculadas))
+    c4.metric("Sem login ainda", len(sem_login))
+
+    st.divider()
+    mostrar_notificacoes_professora()
+
+    st.divider()
+    st.subheader("Famílias e logins")
+    alunos_por_familia = {}
+    for aluno in alunos:
+        alunos_por_familia.setdefault(aluno.get("family_id"), []).append(aluno["name"])
+    for familia in familias:
+        status = "✅ login vinculado" if familia.get("account_user_id") else "⚠️ sem login"
+        nomes = ", ".join(alunos_por_familia.get(familia["id"], [])) or "nenhum aluno"
+        with st.expander(f"{familia['name']} — {status}"):
+            st.write("Responsável:", familia.get("responsible") or "não informado")
+            st.write("Contato:", familia.get("contact") or "não informado")
+            st.write("Alunos:", nomes)
+            with st.form(f"admin_editar_familia_{familia['id']}"):
+                novo_nome = st.text_input("Nome da família", value=familia["name"])
+                novo_responsavel = st.text_input(
+                    "Responsável", value=familia.get("responsible") or ""
+                )
+                novo_contato = st.text_input(
+                    "Contato (e-mail)", value=familia.get("contact") or ""
+                )
+                salvar = st.form_submit_button("Salvar alterações")
+            if salvar:
+                try:
+                    supabase.table("families").update({
+                        "name": novo_nome.strip(),
+                        "responsible": novo_responsavel.strip() or None,
+                        "contact": novo_contato.strip() or None,
+                    }).eq("id", familia["id"]).execute()
+                    st.success("Família atualizada.")
+                    st.rerun()
+                except Exception as erro:
+                    tratar_erro("Não foi possível atualizar a família.", erro)
+
+    st.divider()
+    st.subheader("Área da professora")
+    st.caption(
+        "Como administrador, você também acessa todas as telas da professora "
+        "pelo menu ao lado, na opção Painel da professora."
+    )
+
+
 def painel_professora():
     paginas = {
         "Visão geral": pagina_inicio_professora,
@@ -1762,7 +1822,7 @@ if (token_hash or access_token) and tipo_link in ("recovery", "invite", "signup"
                     raise ValueError("Link inválido ou expirado. Peça um novo e-mail.")
                 supabase.auth.update_user({"password": nova_senha})
                 perfil = carregar_perfil(resposta.user.id)
-                if not perfil or perfil.get("role") not in ["teacher", "family"]:
+                if not perfil or perfil.get("role") not in ["teacher", "family", "admin"]:
                     raise ValueError("Este usuário não possui um perfil autorizado.")
                 salvar_sessao_persistente(resposta.session)
                 st.session_state["usuario_id"] = resposta.user.id
@@ -1802,7 +1862,7 @@ if not autenticado:
                 if resposta.session is None:
                     raise ValueError("O Supabase não retornou uma sessão válida.")
                 perfil = carregar_perfil(resposta.user.id)
-                if not perfil or perfil.get("role") not in ["teacher", "family"]:
+                if not perfil or perfil.get("role") not in ["teacher", "family", "admin"]:
                     raise ValueError("Este usuário não possui um perfil autorizado.")
                 salvar_sessao_persistente(resposta.session)
                 st.session_state["usuario_id"] = resposta.user.id
@@ -1856,7 +1916,7 @@ if not autenticado:
                         raise ValueError("Código inválido ou expirado. Peça um novo código.")
                     supabase.auth.update_user({"password": nova_senha_codigo})
                     perfil = carregar_perfil(resposta.user.id)
-                    if not perfil or perfil.get("role") not in ["teacher", "family"]:
+                    if not perfil or perfil.get("role") not in ["teacher", "family", "admin"]:
                         raise ValueError("Este usuário não possui um perfil autorizado.")
                     salvar_sessao_persistente(resposta.session)
                     st.session_state["usuario_id"] = resposta.user.id
@@ -1875,13 +1935,15 @@ if not autenticado:
 # ============================================================
 
 perfil = st.session_state.get("perfil_supabase", {})
-if not perfil or perfil.get("role") not in ["teacher", "family"]:
+if not perfil or perfil.get("role") not in ["teacher", "family", "admin"]:
     st.error("Acesso bloqueado. Seu perfil não possui autorização.")
     st.stop()
 
 with st.sidebar:
     st.markdown("## Cantinho Musical")
-    if perfil.get("role") == "teacher":
+    if perfil.get("role") == "admin":
+        st.caption("ÁREA DO ADMINISTRADOR")
+    elif perfil.get("role") == "teacher":
         st.caption("ÁREA DA PROFESSORA")
     else:
         st.caption("ÁREA DA FAMÍLIA")
@@ -1890,7 +1952,17 @@ with st.sidebar:
     if st.button("Sair da conta", use_container_width=True):
         encerrar_sessao()
 
-if perfil.get("role") == "teacher":
+if perfil.get("role") == "admin":
+    visao = st.sidebar.radio(
+        "Visão",
+        ["Painel do administrador", "Painel da professora"],
+        key="visao_admin"
+    )
+    if visao == "Painel do administrador":
+        painel_admin()
+    else:
+        painel_professora()
+elif perfil.get("role") == "teacher":
     painel_professora()
 elif perfil.get("role") == "family":
     pagina_familia()
