@@ -7,6 +7,7 @@ st.set_page_config(
 )
 
 import json
+import os
 from supabase import create_client
 from datetime import datetime, date, time
 from zoneinfo import ZoneInfo
@@ -116,8 +117,8 @@ h1,h2,h3 {
 # ============================================================
 
 def conectar_supabase():
-    url = st.secrets["SUPABASE_URL"]
-    chave = st.secrets["SUPABASE_KEY"]
+    url = os.environ.get("SUPABASE_URL") or st.secrets["SUPABASE_URL"]
+    chave = os.environ.get("SUPABASE_KEY") or st.secrets["SUPABASE_KEY"]
     return create_client(url, chave)
 
 
