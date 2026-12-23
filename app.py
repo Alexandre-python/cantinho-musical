@@ -195,6 +195,19 @@ def salvar_sessao_persistente(sessao):
         pass
 
 
+
+def formatar_data(valor):
+    """Data/hora do banco (UTC) em formato brasileiro, horário de Brasília."""
+    if not valor:
+        return ""
+    try:
+        momento = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        if momento.tzinfo is None:
+            momento = momento.replace(tzinfo=FUSO)
+        return momento.astimezone(FUSO).strftime("%d/%m/%Y às %H:%M")
+    except Exception:
+        return str(valor)
+
 def consultar_tabela(tabela, ordem=None, descendente=False):
     consulta = supabase.table(tabela).select("*")
     if ordem:
@@ -544,7 +557,7 @@ def mostrar_notificacoes_professora():
         nome = familias.get(mensagem.get("family_id"), "Família")
         st.markdown(
             f"**{nome}**  \n{mensagem.get('body', '')}  \n"
-            f"<span class='cm-muted'>{mensagem.get('created_at', '')}</span>",
+            f"<span class='cm-muted'>{formatar_data(mensagem.get('created_at', ''))}</span>",
             unsafe_allow_html=True
         )
         st.divider()
@@ -562,14 +575,14 @@ def mostrar_notificacoes_familia(familia):
     for mensagem in nao_lidas[:10]:
         st.markdown(
             f"**Professora**  \n{mensagem.get('body', '')}  \n"
-            f"<span class='cm-muted'>{mensagem.get('created_at', '')}</span>",
+            f"<span class='cm-muted'>{formatar_data(mensagem.get('created_at', ''))}</span>",
             unsafe_allow_html=True
         )
         st.divider()
     for aviso in avisos[:10]:
         st.markdown(
             f"**Aviso: {aviso.get('title', '')}**  \n{aviso.get('body', '')}  \n"
-            f"<span class='cm-muted'>{aviso.get('created_at', '')}</span>",
+            f"<span class='cm-muted'>{formatar_data(aviso.get('created_at', ''))}</span>",
             unsafe_allow_html=True
         )
         st.divider()
@@ -641,7 +654,7 @@ def pagina_inicio_professora():
         if futuros:
             for evento in futuros[:5]:
                 st.markdown(
-                    f"**{evento['title']}**  \n<span class='cm-muted'>{evento['event_date']}</span>",
+                    f"**{evento['title']}**  \n<span class='cm-muted'>{formatar_data(evento['event_date'])}</span>",
                     unsafe_allow_html=True
                 )
         else:
@@ -1169,7 +1182,7 @@ def pagina_progresso_professora():
         st.markdown(
             f"**{aluno.get('name', 'Aluno')}** — {material.get('title', 'Música')}  \n"
             f"{registro.get('previous_status') or 'Início'} → **{registro.get('new_status')}**  \n"
-            f"<span class='cm-muted'>{registro.get('created_at', '')}</span>",
+            f"<span class='cm-muted'>{formatar_data(registro.get('created_at', ''))}</span>",
             unsafe_allow_html=True
         )
         st.divider()
@@ -1273,7 +1286,7 @@ def pagina_mensagens_professora():
         remetente = "Professora" if mensagem.get("sender_user_id") == usuario_id() else "Família"
         st.markdown(
             f"**{remetente}**  \n{mensagem['body']}  \n"
-            f"<span class='cm-muted'>{mensagem.get('created_at', '')}</span>",
+            f"<span class='cm-muted'>{formatar_data(mensagem.get('created_at', ''))}</span>",
             unsafe_allow_html=True
         )
         st.divider()
@@ -1398,7 +1411,7 @@ def pagina_calendario_professora():
     if not eventos:
         estado_vazio("Nenhum evento cadastrado.")
     for evento in eventos:
-        with st.expander(f'{evento["title"]} — {evento.get("event_date", "")}'):
+        with st.expander(f'{evento["title"]} — {formatar_data(evento.get("event_date", ""))}'):
             st.write(evento.get("description") or "Sem descrição.")
 
 
@@ -1597,7 +1610,7 @@ def pagina_familia():
         for aviso in avisos:
             with st.expander(aviso["title"]):
                 st.write(aviso["body"])
-                st.caption(aviso.get("created_at", ""))
+                st.caption(formatar_data(aviso.get("created_at", "")))
 
     elif menu == "Mensagens":
         st.subheader("Conversar com a professora")
@@ -1610,7 +1623,7 @@ def pagina_familia():
             remetente = "Você" if mensagem.get("sender_user_id") == usuario_id() else "Professora"
             st.markdown(
                 f"**{remetente}**  \n{mensagem['body']}  \n"
-                f"<span class='cm-muted'>{mensagem.get('created_at', '')}</span>",
+                f"<span class='cm-muted'>{formatar_data(mensagem.get('created_at', ''))}</span>",
                 unsafe_allow_html=True
             )
             st.divider()
@@ -1640,7 +1653,7 @@ def pagina_familia():
         if not eventos:
             estado_vazio("Nenhum evento cadastrado.")
         for evento in eventos:
-            with st.expander(f'{evento["title"]} — {evento["event_date"]}'):
+            with st.expander(f'{evento["title"]} — {formatar_data(evento["event_date"])}'):
                 st.write(evento.get("description") or "Sem descrição.")
 
 
