@@ -13,6 +13,17 @@ from datetime import datetime, date, time
 from zoneinfo import ZoneInfo
 from uuid import uuid4
 
+try:
+    from streamlit_js_eval import (
+        get_local_storage,
+        remove_local_storage,
+        set_local_storage,
+    )
+except Exception:  # pragma: no cover - app funciona sem persistência
+    get_local_storage = None
+    remove_local_storage = None
+    set_local_storage = None
+
 
 # ============================================================
 # CONFIGURAÇÃO E VISUAL
@@ -166,6 +177,12 @@ def salvar_sessao_persistente(sessao):
     }
     st.session_state["access_token"] = dados["access_token"]
     st.session_state["refresh_token"] = dados["refresh_token"]
+    # Guarda no navegador para o login sobreviver ao F5 / fechar a aba.
+    if set_local_storage is not None:
+        try:
+            set_local_storage(CHAVE_COOKIE, json.dumps(dados), key="salvar_sessao_local")
+        except Exception:
+            pass
 
 
 def consultar_tabela(tabela, ordem=None, descendente=False):
@@ -200,6 +217,11 @@ def restaurar_sessao():
             "access_token": access_token,
             "refresh_token": refresh_token
         })
+    elif get_local_storage is not None:
+        try:
+            dados_cookie = get_local_storage(CHAVE_COOKIE, key="ler_sessao_local")
+        except Exception:
+            dados_cookie = None
     else:
         dados_cookie = None
     if not dados_cookie:
@@ -261,6 +283,11 @@ def encerrar_sessao():
 
     for chave in ["sessao_supabase", "perfil_supabase", "usuario_id", "email_usuario", "access_token", "refresh_token"]:
         st.session_state.pop(chave, None)
+    if remove_local_storage is not None:
+        try:
+            remove_local_storage(CHAVE_COOKIE, key="remover_sessao_local")
+        except Exception:
+            pass
 
     st.rerun()
 
@@ -1435,17 +1462,25 @@ def pagina_familia():
         estado_vazio("A professora ainda não cadastrou alunos nesta família.")
         st.stop()
 
-    aluno = st.selectbox("Quem vai estudar hoje?", alunos, format_func=lambda a: a["name"])
+    alunos_por_id = {a["id"]: a for a in alunos}
+    aluno_id_escolhido = st.selectbox(
+        "Quem vai estudar hoje?",
+        list(alunos_por_id.keys()),
+        format_func=lambda aluno_id: alunos_por_id[aluno_id]["name"],
+        key="aluno_selecionado_id"
+    )
+    aluno = alunos_por_id[aluno_id_escolhido]
     st.markdown("---")
     menu = st.radio(
         "Seu espaço",
-        ["Início", "Meu repertório", "Atividades", "Avisos", "Mensagens", "Calendário"],
+        ["Painel geral", "Meu repertório", "Atividades", "Avisos", "Mensagens", "Calendário"],
         horizontal=True,
-        label_visibility="collapsed"
+        label_visibility="collapsed",
+        key="menu_familia"
     )
     aluno_id = aluno["id"]
 
-    if menu == "Início":
+    if menu == "Painel geral":
         st.subheader(f"Olá, {aluno['name']}!")
         assignments = (
             supabase.table("assignments").select("*").eq("student_id", aluno_id).execute().data or []
