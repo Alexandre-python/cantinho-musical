@@ -19,6 +19,16 @@ from uuid import uuid4
 # ============================================================
 
 BUCKET = "cantinho-musical"
+
+
+def mostrar_logo(largura=220):
+    """Mostra a logo das Aulas de Piano com Isabela, se o arquivo existir."""
+    import os as _os
+    caminho = _os.path.join(_os.path.dirname(__file__), "logo.jpg")
+    if _os.path.exists(caminho):
+        colunas = st.columns([1, 2, 1])
+        with colunas[1]:
+            st.image(caminho, width=largura)
 FUSO = ZoneInfo("America/Sao_Paulo")
 
 st.markdown("""
@@ -1472,6 +1482,7 @@ def pagina_familia():
 # LOGIN E CONTROLE DE ACESSO
 # ============================================================
 
+mostrar_logo(260)
 st.title("Cantinho Musical")
 
 # O link padrão do Supabase volta com os tokens no fragmento (#...) da URL,
@@ -1643,6 +1654,7 @@ if not perfil or perfil.get("role") not in ["teacher", "family"]:
     st.stop()
 
 with st.sidebar:
+    mostrar_logo(160)
     st.markdown("## Cantinho Musical")
     if perfil.get("role") == "teacher":
         st.caption("ÁREA DA PROFESSORA")
