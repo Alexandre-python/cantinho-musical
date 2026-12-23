@@ -427,6 +427,116 @@ def cadastrar_familia_no_banco(nome, responsavel, contato):
 # 1. VISÃO GERAL DA PROFESSORA
 # ============================================================
 
+
+# ============================================================
+# NOTIFICAÇÕES (mensagens e avisos não lidos)
+# ============================================================
+
+def mensagens_nao_lidas(family_id=None):
+    """Mensagens recebidas (de outra pessoa) ainda não lidas."""
+    try:
+        consulta = (
+            supabase.table("messages")
+            .select("*")
+            .is_("read_at", "null")
+            .neq("sender_user_id", usuario_id())
+            .order("created_at", desc=True)
+        )
+        if family_id:
+            consulta = consulta.eq("family_id", family_id)
+        return consulta.execute().data or []
+    except Exception:
+        return []
+
+
+def marcar_mensagens_lidas(family_id):
+    """Marca como lidas as mensagens recebidas de uma família."""
+    try:
+        supabase.table("messages").update(
+            {"read_at": datetime.now(FUSO).isoformat()}
+        ).eq("family_id", family_id).neq(
+            "sender_user_id", usuario_id()
+        ).is_("read_at", "null").execute()
+    except Exception:
+        pass
+
+
+def avisos_nao_lidos():
+    """Avisos do mural que o usuário atual ainda não abriu."""
+    try:
+        avisos = (
+            supabase.table("notices")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+            .data or []
+        )
+        leituras = (
+            supabase.table("notice_reads")
+            .select("notice_id")
+            .eq("user_id", usuario_id())
+            .execute()
+            .data or []
+        )
+        lidos = {leitura["notice_id"] for leitura in leituras}
+        return [aviso for aviso in avisos if aviso["id"] not in lidos]
+    except Exception:
+        return []
+
+
+def marcar_avisos_lidos(avisos):
+    try:
+        for aviso in avisos:
+            supabase.table("notice_reads").upsert(
+                {"notice_id": aviso["id"], "user_id": usuario_id()}
+            ).execute()
+    except Exception:
+        pass
+
+
+def mostrar_notificacoes_professora():
+    nao_lidas = mensagens_nao_lidas()
+    st.subheader(f"🔔 Notificações ({len(nao_lidas)})")
+    if not nao_lidas:
+        estado_vazio("Nenhuma mensagem nova das famílias.")
+        return
+    familias = {f["id"]: f["name"] for f in obter_familias()}
+    for mensagem in nao_lidas[:10]:
+        nome = familias.get(mensagem.get("family_id"), "Família")
+        st.markdown(
+            f"**{nome}**  \n{mensagem.get('body', '')}  \n"
+            f"<span class='cm-muted'>{mensagem.get('created_at', '')}</span>",
+            unsafe_allow_html=True
+        )
+        st.divider()
+    st.caption("Abra a conversa em Mensagens para responder e marcar como lida.")
+
+
+def mostrar_notificacoes_familia(familia):
+    nao_lidas = mensagens_nao_lidas(familia["id"])
+    avisos = avisos_nao_lidos()
+    total = len(nao_lidas) + len(avisos)
+    st.subheader(f"🔔 Notificações ({total})")
+    if total == 0:
+        estado_vazio("Nenhuma novidade por aqui.")
+        return
+    for mensagem in nao_lidas[:10]:
+        st.markdown(
+            f"**Professora**  \n{mensagem.get('body', '')}  \n"
+            f"<span class='cm-muted'>{mensagem.get('created_at', '')}</span>",
+            unsafe_allow_html=True
+        )
+        st.divider()
+    for aviso in avisos[:10]:
+        st.markdown(
+            f"**Aviso: {aviso.get('title', '')}**  \n{aviso.get('body', '')}  \n"
+            f"<span class='cm-muted'>{aviso.get('created_at', '')}</span>",
+            unsafe_allow_html=True
+        )
+        st.divider()
+    st.caption("Abra Mensagens ou Avisos para ver tudo e marcar como lido.")
+
+
 def pagina_inicio_professora():
     cabecalho(
         "Bom dia, professora!",
@@ -449,6 +559,8 @@ def pagina_inicio_professora():
     c3.metric("Materiais", len(materiais))
     c4.metric("Atividades pendentes", pendentes)
 
+    st.divider()
+    mostrar_notificacoes_professora()
     st.divider()
     coluna1, coluna2 = st.columns([1.2, 1])
 
@@ -1116,6 +1228,7 @@ def pagina_mensagens_professora():
         .execute()
         .data or []
     )
+    marcar_mensagens_lidas(familia_id)
     st.subheader(f"Conversa — {familia_nome}")
     for mensagem in mensagens:
         remetente = "Professora" if mensagem.get("sender_user_id") == usuario_id() else "Família"
@@ -1347,6 +1460,7 @@ def pagina_familia():
         c1.metric("Músicas", total)
         c2.metric("Aprendidas", aprendidas)
         c3.metric("Atividades concluídas", concluidas)
+        mostrar_notificacoes_familia(familia)
         st.subheader("Sua trilha musical")
         barra_progresso(total, aprendidas)
         st.info("Entre em Meu repertório para continuar praticando as músicas escolhidas pela professora.")
@@ -1429,6 +1543,7 @@ def pagina_familia():
         )
         if not avisos:
             estado_vazio("Nenhum aviso disponível.")
+        marcar_avisos_lidos(avisos)
         for aviso in avisos:
             with st.expander(aviso["title"]):
                 st.write(aviso["body"])
@@ -1440,6 +1555,7 @@ def pagina_familia():
             supabase.table("messages").select("*").eq("family_id", familia["id"])
             .order("created_at").execute().data or []
         )
+        marcar_mensagens_lidas(familia["id"])
         for mensagem in mensagens:
             remetente = "Você" if mensagem.get("sender_user_id") == usuario_id() else "Professora"
             st.markdown(
