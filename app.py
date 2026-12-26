@@ -155,6 +155,23 @@ except Exception as erro:
     st.stop()
 
 
+DOMINIO_USUARIO = "@cantinhomusical.local"
+
+
+def email_de_usuario(usuario):
+    usuario = (usuario or "").strip().lower()
+    if "@" in usuario:
+        return usuario
+    return usuario + DOMINIO_USUARIO
+
+
+def nome_exibicao_usuario(email):
+    email = email or ""
+    if email.endswith(DOMINIO_USUARIO):
+        return email[: -len(DOMINIO_USUARIO)]
+    return email
+
+
 # ============================================================
 # SESSÃO E COOKIES
 # ============================================================
@@ -806,28 +823,79 @@ def pagina_familias_alunos():
                     st.caption("Nenhum aluno vinculado.")
 
                 st.divider()
-                st.write("**Vincular conta de acesso da família**")
-                st.caption(
-                    "Crie primeiro o usuário em Supabase → Authentication → Users. "
-                    "Depois informe aqui o UUID desse usuário."
-                )
-                uid = st.text_input(
-                    "UUID do usuário no Supabase",
-                    value=familia.get("account_user_id") or "",
-                    key=f"uid_familia_{familia['id']}"
-                )
-                if st.button("Vincular/atualizar conta", key=f"vincular_{familia['id']}"):
-                    if not uid.strip():
-                        st.error("Informe o UUID do usuário.")
-                    else:
-                        try:
-                            supabase.table("families").update({
-                                "account_user_id": uid.strip()
-                            }).eq("id", familia["id"]).execute()
-                            guardar_feedback("Conta da família vinculada/atualizada.")
-                            st.rerun()
-                        except Exception as erro:
-                            tratar_erro("Não foi possível vincular a conta.", erro)
+                st.write("**Login da família (usuário e senha)**")
+                if familia.get("account_user_id"):
+                    st.success("Esta família já tem login criado e vinculado.")
+                    st.caption(
+                        "Se a família esquecer a senha, defina uma nova abaixo "
+                        "e passe para ela. Não há recuperação automática."
+                    )
+                    with st.form(f"form_nova_senha_{familia['id']}"):
+                        nova_senha_familia = st.text_input(
+                            "Nova senha da família",
+                            type="password",
+                            key=f"nova_senha_familia_{familia['id']}"
+                        )
+                        redefinir = st.form_submit_button(
+                            "Definir nova senha", use_container_width=True
+                        )
+                    if redefinir:
+                        if len(nova_senha_familia) < 6:
+                            st.error("A senha precisa ter pelo menos 6 caracteres.")
+                        else:
+                            try:
+                                supabase.rpc("redefinir_senha_familia", {
+                                    "p_family_id": familia["id"],
+                                    "p_senha": nova_senha_familia,
+                                }).execute()
+                                guardar_feedback(
+                                    "Senha redefinida. Passe a nova senha para a família."
+                                )
+                                st.rerun()
+                            except Exception as erro:
+                                tratar_erro("Não foi possível redefinir a senha.", erro)
+                else:
+                    st.caption(
+                        "Crie um usuário e uma senha para esta família e passe "
+                        "os dois para ela. Ela entra digitando o usuário, sem e-mail."
+                    )
+                    with st.form(f"form_criar_login_{familia['id']}"):
+                        usuario_familia = st.text_input(
+                            "Usuário (sem espaços, ex.: familia.silva)",
+                            key=f"usuario_familia_{familia['id']}"
+                        )
+                        senha_familia = st.text_input(
+                            "Senha",
+                            type="password",
+                            key=f"senha_familia_{familia['id']}"
+                        )
+                        criar_login = st.form_submit_button(
+                            "Criar login da família", use_container_width=True
+                        )
+                    if criar_login:
+                        usuario_limpo = usuario_familia.strip().lower()
+                        if not usuario_limpo or " " in usuario_limpo or "@" in usuario_limpo:
+                            st.error("Informe um usuário válido, sem espaços e sem @.")
+                        elif len(senha_familia) < 6:
+                            st.error("A senha precisa ter pelo menos 6 caracteres.")
+                        else:
+                            try:
+                                supabase.rpc("criar_login_familia", {
+                                    "p_family_id": familia["id"],
+                                    "p_usuario": usuario_limpo,
+                                    "p_senha": senha_familia,
+                                }).execute()
+                                guardar_feedback(
+                                    f'Login criado! Usuário: {usuario_limpo} — '
+                                    "passe usuário e senha para a família."
+                                )
+                                st.rerun()
+                            except Exception as erro:
+                                tratar_erro(
+                                    "Não foi possível criar o login. "
+                                    "O usuário pode já existir; tente outro nome.",
+                                    erro
+                                )
 
                 st.divider()
                 st.warning(
@@ -1791,51 +1859,6 @@ components.html(
     height=0,
 )
 
-# Link de definição/recuperação de senha enviado por e-mail pelo Supabase.
-# O template de e-mail aponta para o app com ?token_hash=...&type=recovery
-token_hash = st.query_params.get("token_hash")
-access_token = st.query_params.get("access_token")
-refresh_token = st.query_params.get("refresh_token")
-tipo_link = st.query_params.get("type")
-if (token_hash or access_token) and tipo_link in ("recovery", "invite", "signup", "magiclink"):
-    st.subheader("Definir senha")
-    st.caption("Escolha a senha que você vai usar para entrar no Cantinho Musical.")
-    with st.form("form_definir_senha"):
-        nova_senha = st.text_input("Nova senha", type="password")
-        confirmar_senha = st.text_input("Confirmar nova senha", type="password")
-        definir = st.form_submit_button("Definir senha e entrar", use_container_width=True)
-    if definir:
-        if len(nova_senha) < 8:
-            st.error("A senha precisa ter pelo menos 8 caracteres.")
-        elif nova_senha != confirmar_senha:
-            st.error("As senhas não conferem.")
-        else:
-            try:
-                if token_hash:
-                    resposta = supabase.auth.verify_otp({
-                        "token_hash": token_hash,
-                        "type": tipo_link
-                    })
-                else:
-                    resposta = supabase.auth.set_session(access_token, refresh_token)
-                if resposta.session is None or resposta.user is None:
-                    raise ValueError("Link inválido ou expirado. Peça um novo e-mail.")
-                supabase.auth.update_user({"password": nova_senha})
-                perfil = carregar_perfil(resposta.user.id)
-                if not perfil or perfil.get("role") not in ["teacher", "family", "admin"]:
-                    raise ValueError("Este usuário não possui um perfil autorizado.")
-                salvar_sessao_persistente(resposta.session)
-                st.session_state["usuario_id"] = resposta.user.id
-                st.session_state["email_usuario"] = resposta.user.email
-                st.session_state["perfil_supabase"] = perfil
-                st.query_params.clear()
-                st.success("Senha definida! Entrando...")
-                st.rerun()
-            except Exception as erro:
-                st.error("Não foi possível definir a senha. O link pode ter expirado.")
-                st.caption(str(erro))
-    st.stop()
-
 autenticado = restaurar_sessao()
 
 if not autenticado:
@@ -1846,17 +1869,17 @@ if not autenticado:
 
     st.caption("Seu espaço para aprender música.")
     with st.form("form_login"):
-        email = st.text_input("E-mail")
+        email = st.text_input("Usuário")
         senha = st.text_input("Senha", type="password")
         entrar = st.form_submit_button("Entrar", use_container_width=True)
 
     if entrar:
         if not email.strip() or not senha:
-            st.error("Informe o e-mail e a senha.")
+            st.error("Informe o usuário e a senha.")
         else:
             try:
                 resposta = supabase.auth.sign_in_with_password({
-                    "email": email.strip(),
+                    "email": email_de_usuario(email),
                     "password": senha
                 })
                 if resposta.session is None:
@@ -1870,63 +1893,10 @@ if not autenticado:
                 st.session_state["perfil_supabase"] = perfil
                 st.rerun()
             except Exception as erro:
-                st.error("Não foi possível entrar. Confira e-mail, senha e perfil.")
+                st.error("Não foi possível entrar. Confira usuário e senha.")
                 st.caption(str(erro))
 
-    st.divider()
-    with st.expander("Primeiro acesso ou esqueci minha senha"):
-        st.caption(
-            "Informe seu e-mail para receber um código de 6 dígitos. "
-            "Depois digite o código e escolha sua senha."
-        )
-        email_codigo = st.text_input("E-mail para receber o código", key="email_codigo")
-        if st.button("Enviar código para meu e-mail", use_container_width=True):
-            if not email_codigo.strip():
-                st.error("Informe seu e-mail.")
-            else:
-                try:
-                    supabase.auth.sign_in_with_otp({
-                        "email": email_codigo.strip(),
-                        "options": {"should_create_user": False}
-                    })
-                    st.success("Código enviado! Confira sua caixa de entrada e o spam.")
-                except Exception as erro:
-                    st.error("Não foi possível enviar o código. Confira o e-mail.")
-                    st.caption(str(erro))
-        with st.form("form_codigo_senha"):
-            codigo = st.text_input("Código de 6 dígitos recebido por e-mail")
-            nova_senha_codigo = st.text_input("Nova senha", type="password", key="nova_senha_codigo")
-            confirmar_codigo = st.text_input("Confirmar nova senha", type="password", key="confirmar_codigo")
-            definir_codigo = st.form_submit_button("Definir senha e entrar", use_container_width=True)
-        if definir_codigo:
-            if not email_codigo.strip() or not codigo.strip():
-                st.error("Informe o e-mail e o código recebido.")
-            elif len(nova_senha_codigo) < 8:
-                st.error("A senha precisa ter pelo menos 8 caracteres.")
-            elif nova_senha_codigo != confirmar_codigo:
-                st.error("As senhas não conferem.")
-            else:
-                try:
-                    resposta = supabase.auth.verify_otp({
-                        "email": email_codigo.strip(),
-                        "token": codigo.strip(),
-                        "type": "email"
-                    })
-                    if resposta.session is None or resposta.user is None:
-                        raise ValueError("Código inválido ou expirado. Peça um novo código.")
-                    supabase.auth.update_user({"password": nova_senha_codigo})
-                    perfil = carregar_perfil(resposta.user.id)
-                    if not perfil or perfil.get("role") not in ["teacher", "family", "admin"]:
-                        raise ValueError("Este usuário não possui um perfil autorizado.")
-                    salvar_sessao_persistente(resposta.session)
-                    st.session_state["usuario_id"] = resposta.user.id
-                    st.session_state["email_usuario"] = resposta.user.email
-                    st.session_state["perfil_supabase"] = perfil
-                    st.success("Senha definida! Entrando...")
-                    st.rerun()
-                except Exception as erro:
-                    st.error("Não foi possível definir a senha. Confira o código.")
-                    st.caption(str(erro))
+    st.caption("Esqueceu a senha? Fale com a professora para ela criar uma nova para você.")
     st.stop()
 
 
@@ -1947,7 +1917,7 @@ with st.sidebar:
         st.caption("ÁREA DA PROFESSORA")
     else:
         st.caption("ÁREA DA FAMÍLIA")
-    st.write(st.session_state.get("email_usuario", ""))
+    st.write(nome_exibicao_usuario(st.session_state.get("email_usuario", "")))
     st.divider()
     if st.button("Sair da conta", use_container_width=True):
         encerrar_sessao()
